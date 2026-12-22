@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Doorstep</title>
+<meta name="claude:search" content="A delivery address lookup app for a phone. Type part of an address or name, pick a match, and a full-screen red, green or gray answer shows. It also logs orders and tips, lists tips still owed by order number, and saves a backup file.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Doorstep">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#111,#f5f5f5);--soft:light-dark(#efefed,#242424);--mute:light-dark(#595959,#b3b3b3);--line:light-dark(#d6d6d2,#3a3a3a);--red:#c4122f;--green:#08743a;--none:#5a5f66;--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
+h1,h2,p{margin:0}h1{font-size:32px;line-height:1.05;letter-spacing:-.02em}h2{font-size:20px}
+button,input,select,textarea{font:inherit;color:inherit}button{min-height:48px;border:0;border-radius:12px;background:var(--soft);padding:10px 16px;font-weight:600;cursor:pointer;touch-action:manipulation}
+button.main{background:var(--ink);color:var(--bg)}button.text{background:none;padding-inline:4px;text-decoration:underline;text-underline-offset:3px}
+input,select,textarea{width:100%;min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px;-webkit-appearance:none;appearance:none}
+:focus-visible{outline:3px solid #2b6fff;outline-offset:2px}
+.view{height:100%;overflow-y:auto;padding:calc(16px + var(--top)) 16px calc(96px + var(--bot));max-width:640px;margin:auto;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch}
+.view>*{flex:none}
+#q,#tq,#lq{font-size:22px;min-height:60px;border-color:var(--ink)}
+.row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border-radius:0;border-bottom:1px solid var(--line);padding:12px 0;font-weight:400;min-height:64px}
+.row b{display:block;font-size:19px;line-height:1.25}.row small,.mute{color:var(--mute);font-size:15px}
+.dot{width:20px;height:20px;border-radius:50%}.red{background:var(--red)}.green{background:var(--green)}.none{background:var(--none)}
+.word{font-size:15px;font-weight:600}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:var(--bot);z-index:2}
+nav button{background:none;border-radius:0;min-height:58px;padding:6px;color:var(--mute);border-top:3px solid transparent}nav [aria-current=page]{color:var(--ink);border-color:var(--ink)}
+.note{background:var(--soft);border-radius:12px;padding:14px;display:grid;gap:10px}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:5;overflow-y:auto}
+.sheet>div{max-width:640px;margin:auto;padding:calc(12px + var(--top)) 16px calc(32px + var(--bot));display:grid;gap:14px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#card .hero{color:#fff;max-width:none;padding:calc(12px + var(--top)) max(16px,calc(50vw - 304px)) 28px;min-height:48vh;align-content:space-between}
+.hero .verdict{font-size:clamp(46px,15vw,84px);font-weight:800;line-height:.95;letter-spacing:-.03em}
+.hero button{background:#0003;color:#fff}.hero .addr{font-size:24px;font-weight:700;line-height:1.2}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pick{border:2px solid var(--line);background:none;padding:8px 4px}.pick[aria-pressed=true]{color:#fff;border-color:transparent}.pick[aria-pressed=true][data-r=red]{background:var(--red)}.pick[aria-pressed=true][data-r=green]{background:var(--green)}.pick[aria-pressed=true][data-r=none]{background:var(--none)}
+label{display:grid;gap:5px;font-weight:600;font-size:15px}label input,label textarea{font-size:17px;font-weight:400}
+.ord{border-bottom:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.err{color:light-dark(#a80f28,#ff8b9b);font-weight:600}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(76px + var(--bot));z-index:9;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;justify-content:space-between;align-items:center;max-width:608px;margin:auto;min-height:56px}#toast button{background:none;text-decoration:underline}
+</style></head><body>
+<main>
+<section class="view" id="v-find"><h1>Doorstep</h1><div id="tips0"></div>
+<input id="q" type="search" placeholder="Address or name" aria-label="Address or name" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+<div id="hits"></div></section>
+<section class="view" id="v-tips" hidden><h1>Waiting on tip</h1><input id="tq" inputmode="numeric" placeholder="Last four of order" aria-label="Last four of order number" autocomplete="off"><div id="waits"></div></section>
+<section class="view" id="v-list" hidden><h1>Everyone</h1><div class="three" id="filt"></div><input id="lq" type="search" placeholder="Narrow the list" aria-label="Narrow the list" autocomplete="off" autocorrect="off"><div id="all"></div></section>
+<section class="view" id="v-back" hidden><h1>Backup</h1><p id="bstat"></p>
+<button class="main" id="bk">Back up now</button><p class="mute">Choose Save to Files to keep it in iCloud, or email it to yourself. The file contains customer names and addresses, so keep it private.</p>
+<h2>Load a list</h2><p class="mute">Use this for the first import, or to bring a backup onto a new phone.</p>
+<input type="file" id="fi" hidden><button id="ld">Choose a file</button><div id="lmsg"></div>
+<p class="mute">Deleting the Doorstep icon from this phone can erase the list. Back up first.</p></section>
+</main>
+<nav id="nav"><button data-v="find">Find</button><button data-v="tips">Tips</button><button data-v="list">List</button><button data-v="back">Backup</button></nav>
+<div class="sheet" id="card" role="dialog" aria-label="Customer" hidden></div>
+<div class="sheet" id="form" role="dialog" aria-label="Edit" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const DEMO=!!window.DOORSTEP_DEMO, KEY=DEMO?'doorstep-demo':'doorstep-v1';
+const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const day=s=>s?new Date(s+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'No date';
+const money=n=>'$'+(Number.isInteger(n)?n:n.toFixed(2));
+const WORD={red:'Do not deliver',green:'Deliver',none:'Not rated yet'}, SHORT={red:'No',green:'Yes',none:'Not rated'};
+let S={customers:[],lastBackup:0,changed:0}, view='find', filt='', broken=false;
+try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r);else if(DEMO)S.customers=window.DOORSTEP_DEMO}catch(e){broken=true}
+const save=(touch=true)=>{if(touch)S.changed=S.changed||Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));broken=false;return true}catch(e){broken=true;toast('Could not save on this phone. Back up now.');return false}};
+const get=id=>S.customers.find(c=>c.id===id);
+
+/* search */
+const SY={street:'st',avenue:'ave',av:'ave',drive:'dr',lane:'ln',road:'rd',court:'ct',circle:'cir',cr:'cir',terrace:'ter',place:'pl',trail:'trl',ridge:'rdg',boulevard:'blvd',crossing:'xing',trace:'trce',north:'n',south:'s',east:'e',west:'w',northeast:'ne',northwest:'nw',southeast:'se',southwest:'sw',apartment:'apt'};
+const words=s=>String(s||'').toLowerCase().replace(/['’.]/g,'').split(/[^a-z0-9]+/).filter(Boolean).map(w=>SY[w]||w);
+const near=(a,b)=>{if(a.length<5)return false;b=b.slice(0,a.length+1);let d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return Math.min(...d.slice(-2))<=1};
+const hasNum=a=>/^\d+[a-z]?\s/i.test(a||'')&&!/^\d+(st|nd|rd|th)\b/i.test(a);
+function search(q,list=S.customers){
+  const t=words(q);if(!t.length)return{hits:[],loose:[]};
+  const raw=String(q).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), out=[],loose=[];
+  const m=(w,x,k)=>x.startsWith(w)||(k!=null&&x.startsWith(k));
+  for(const c of list){
+    const aw=words(c.address),all=[...aw,...words(c.name),...words(c.city),...(c.orders||[]).map(o=>o.last4).filter(Boolean),...String(c.phone||'').replace(/\D/g,'').match(/\d{4}$/)||[]];
+    const ph=String(c.phone||'').replace(/\D/g,'');
+    if(t.every((w,i)=>all.some(x=>m(w,x,raw[i]))||(w.length>4&&ph.includes(w)))){out.push([aw[0]&&aw[0].startsWith(t[0])?0:words(c.name)[0]?.startsWith(t[0])?1:2,c]);continue}
+    const r=t.filter((w,i)=>!(i===0&&/^\d+$/.test(w)));
+    if(/^\d+$/.test(t[0])&&r.length&&c.address&&!hasNum(c.address)&&r.some(w=>w.length>2)&&r.filter(w=>!/^(n|s|e|w|ne|nw|se|sw|st|dr|ln|rd|ct|cir|ter|ave|pl|blvd)$/.test(w)).every(w=>aw.some(x=>x.startsWith(w)))&&r.some(w=>w.length>2&&aw.some(x=>x.startsWith(w)))){loose.push(c);continue}
+    if(t.every(w=>all.some(x=>x.startsWith(w)||(/[a-z]/.test(w)&&near(w,x)))))out.push([5,c]);
+  }
+  out.sort((a,b)=>a[0]-b[0]||(a[1].address||'~').localeCompare(b[1].address||'~',undefined,{numeric:true}));
+  return{hits:out.map(x=>x[1]),loose};
+}
+const place=c=>[c.name,c.city].filter(Boolean).join(', ');
+const row=c=>`<button class="row" data-open="${esc(c.id)}"><span class="dot ${c.rating}"></span><span><b>${esc(c.address||c.name)}</b><small>${esc(c.address?place(c):(c.city||'')+(c.city?', ':'')+'no address saved')}</small></span><span class="word">${SHORT[c.rating]}</span></button>`;
+
+/* views */
+function draw(){
+  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-'+view);
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.v===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  ({find:dFind,tips:dTips,list:dList,back:dBack})[view]();
+}
+const stale=()=>S.customers.length&&S.changed&&Date.now()-S.changed>7*864e5;
+function dFind(){
+  const ios=/iPhone|iPad/.test(navigator.userAgent), app=navigator.standalone||matchMedia('(display-mode:standalone)').matches;
+  $('tips0').innerHTML=DEMO?'<p class="note">Try-out copy with made-up customers. Do not enter real ones here.</p>':ios&&!app?'<div class="note"><b>Put this on your Home Screen first</b><span>In Safari, tap Share, then Add to Home Screen. Open Doorstep from that icon before loading or adding anyone, because the icon keeps its own separate list.</span></div>':stale()?'<div class="note"><b>Changes from over a week ago are not backed up</b><button data-go="back">Back up</button></div>':'';
+  const q=$('q').value.trim(), h=$('hits');
+  if(!q){const n=k=>S.customers.filter(c=>c.rating===k).length;
+    h.innerHTML=S.customers.length?`<p class="mute" style="margin-bottom:14px">${S.customers.length} saved: ${n('red')} red, ${n('green')} green, ${n('none')} gray</p><button class="main" data-add="" style="width:100%">Quick add</button>`:`<div class="note"><b>No one saved yet</b><span>Load the list, or add the first customer.</span><div class="two"><button data-go="back">Load a list</button><button class="main" data-add="">Quick add</button></div></div>`;return}
+  const r=search(q), cap=40;
+  h.innerHTML=(r.hits.length?r.hits.slice(0,cap).map(row).join('')+(r.hits.length>cap?`<p class="mute" style="padding:12px 0">${r.hits.length-cap} more. Keep typing to narrow it.</p>`:''):`<div class="note"><b style="font-size:20px">New address</b><span>No saved customer matches “${esc(q)}”.</span></div>`)
+   +(r.loose.length?`<h2 style="margin:18px 0 2px">Same street, no house number saved</h2>${r.loose.slice(0,10).map(row).join('')}`:'')
+   +`<button class="main" data-add="${esc(q)}" style="width:100%;margin-top:16px">Quick add “${esc(q)}”</button>`;
+}
+function dTips(){
+  const q=$('tq').value.replace(/\D/g,''), w=[];
+  S.customers.forEach(c=>(c.orders||[]).forEach(o=>{if(o.waiting&&(o.last4||'').includes(q))w.push([c,o])}));
+  w.sort((a,b)=>(b[1].date||'').localeCompare(a[1].date||''));
+  $('waits').innerHTML=w.length?w.map(([c,o])=>`<button class="row" data-tip="${esc(c.id)}|${esc(o.id)}"><span class="dot ${c.rating}"></span><span><b>${esc(o.last4||'No order number')}</b><small>${esc([c.name,c.address].filter(Boolean).join(', '))}<br>${o.week?'Week of ':''}${day(o.date)}</small></span><span class="word">Add tip</span></button>`).join(''):`<p class="note">${q?'No order waiting with those numbers.':'No orders are waiting on a tip.'}</p>`;
+}
+function dList(){
+  $('filt').innerHTML=['red','green','none'].map(k=>`<button class="pick" data-f="${k}" data-r="${k}" aria-pressed="${filt===k}">${SHORT[k]} ${S.customers.filter(c=>c.rating===k).length}</button>`).join('');
+  const base=S.customers.filter(c=>!filt||c.rating===filt),q=$('lq').value.trim();
+  const l=q?search(q,base).hits:[...base].sort((a,b)=>(a.name||'~').localeCompare(b.name||'~'));
+  $('all').innerHTML=l.map(row).join('')||'<p class="note">No one here yet.</p>';
+}
+function dBack(){$('bstat').textContent=(S.lastBackup?'Last backup: '+new Date(S.lastBackup).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'. ':'No backup yet. ')+(S.changed&&S.customers.length?'There are changes since then.':S.customers.length?'Everything is backed up.':'')+(broken?' This phone is not letting the app save.':'')}
+
+/* customer */
+function openCard(id){
+  const c=get(id);if(!c)return;const o=[...(c.orders||[])].sort((a,b)=>(b.date||'').localeCompare(a.date||'')),t=o.filter(x=>x.tip!=null);
+  const same=c.address?S.customers.filter(x=>x.id!==c.id&&words(x.address).join()===words(c.address).join()&&hasNum(c.address)&&(!x.city||!c.city||x.city===c.city)):[];
+  const probs=o.filter(x=>x.problems), tel=String(c.phone||'').replace(/[^\d+]/g,'');
+  $('card').innerHTML=`<div class="hero ${c.rating}"><div class="bar"><button data-close>Back to search</button><button data-edit="${esc(c.id)}">Edit</button></div><p class="verdict">${WORD[c.rating]}</p><div><p class="addr">${esc(c.address||'No address saved')}</p><p>${esc(place(c))}</p></div></div>
+  <div>${c.notes?`<p style="font-size:19px">${esc(c.notes)}</p>`:''}${probs.length?`<p class="err">Problems: ${esc([...new Set(probs.map(x=>x.problems))].join('; '))}</p>`:''}
+  <p>${t.length?`Average tip <b>${money(t.reduce((a,x)=>a+x.tip,0)/t.length)}</b> over ${t.length} ${t.length>1?'orders':'order'}`:'<span class="mute">No tip amounts recorded</span>'}</p>
+  ${tel?`<a href="tel:${esc(tel)}" style="color:inherit;font-weight:600">Call ${esc(c.phone)}</a>`:''}
+  ${same.length?`<div><h2>Also at this address</h2>${same.map(row).join('')}</div>`:''}
+  <div class="three">${['red','green','none'].map(k=>`<button class="pick" data-rate="${esc(c.id)}|${k}" data-r="${k}" aria-pressed="${c.rating===k}">${SHORT[k]}</button>`).join('')}</div>
+  <button class="main" data-order="${esc(c.id)}">Add an order</button>
+  ${o.length?`<div><h2>Orders</h2>${o.map(x=>`<div class="ord"><span><b>${esc(x.last4||'No order number')}</b><br><small class="mute">${x.week?'Week of ':''}${day(x.date)}${x.problems?'. '+esc(x.problems):''}</small></span><button data-tip="${esc(c.id)}|${esc(x.id)}">${x.tip!=null?money(x.tip):x.waiting?'Add tip':'No tip saved'}</button></div>`).join('')}</div>`:''}</div>`;
+  $('card').hidden=false;$('card').scrollTop=0;$('card').dataset.id=id;
+}
+const close=id=>{$(id).hidden=true;$(id).innerHTML='';draw()};
+const rateBtns=r=>`<div class="three" id="rate">${['red','green','none'].map(k=>`<button type="button" class="pick" data-set="${k}" data-r="${k}" aria-pressed="${r===k}">${SHORT[k]}</button>`).join('')}</div>`;
+const orderFields=o=>`<div class="two"><label>Last four of order<input id="f-l4" inputmode="numeric" maxlength="4" value="${esc(o.last4)}"></label><label>${o.week?'Week of':'Order date'}<input id="f-date" type="date" value="${esc(o.date)}"></label></div><label>Tip (leave blank if still waiting)<input id="f-tip" inputmode="decimal" placeholder="0.00" value="${o.tip??''}"></label><label>Problems<input id="f-prob" value="${esc(o.problems)}"></label>`;
+const pressed=()=>document.querySelector('#rate [aria-pressed=true]').dataset.set;
+/* returns null when blank, NaN when not an amount */
+const tipVal=()=>{const v=$('f-tip').value.replace(/[$,\s]/g,'');return v===''?null:/^\d*\.?\d{0,2}$/.test(v)&&v!=='.'?Number(v):NaN};
+function fail(m,id){$('ferr').textContent=m;$(id)?.focus()}
+let onSave=null;
+function sheet(title,html){$('form').innerHTML=`<div><div class="bar"><h1>${title}</h1><button data-cancel>Cancel</button></div>${html}<p class="err" id="ferr" role="alert"></p><button class="main" id="fsave">Save</button></div>`;$('form').hidden=false;$('form').scrollTop=0}
+function readOrder(){const tip=tipVal();if(Number.isNaN(tip)){fail('Enter the tip as an amount, such as 5 or 7.50.','f-tip');return false}
+  const l=$('f-l4').value.trim();if(l&&!/^\d{4}$/.test(l)){fail('The order number needs four digits.','f-l4');return false}
+  return{last4:l,date:$('f-date').value,tip,problems:$('f-prob').value.trim()}}
+function openForm(c,pre=''){
+  const n=!c;c=c||{address:/^[a-z]+$/i.test(pre)||/^\d{4}$/.test(pre)?'':pre,name:/^[a-z]+$/i.test(pre)?pre:'',city:'',phone:'',notes:'',rating:'none'};
+  const cities=[...new Set(S.customers.map(x=>x.city).filter(Boolean))].sort();
+  sheet(n?'Quick add':'Edit',`<label>Address<input id="f-addr" value="${esc(c.address)}" autocomplete="off" autocorrect="off"></label><div id="dup"></div>${rateBtns(c.rating)}
+  <label>Name<input id="f-name" value="${esc(c.name)}" autocomplete="off" autocorrect="off"></label><div class="two"><label>City<input id="f-city" list="cities" value="${esc(c.city)}"></label><label>Phone<input id="f-phone" type="tel" value="${esc(c.phone)}" autocomplete="off"></label></div><datalist id="cities">${cities.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <label>Notes<textarea id="f-notes" rows="3">${esc(c.notes)}</textarea></label>${n?`<h2>This order</h2>${orderFields({last4:/^\d{4}$/.test(pre)?pre:'',date:today()})}`:`<button type="button" class="text" data-del="${esc(c.id)}">Delete this customer</button>`}`);
+  if(n){const dup=()=>{const a=words($('f-addr').value).join();const d=a&&hasNum($('f-addr').value)?S.customers.filter(x=>words(x.address).join()===a):[];$('dup').innerHTML=d.length?`<div class="note"><b>Already saved at this address</b>${d.map(row).join('')}<span>Tap to add the order there, or keep going if this is a different person.</span></div>`:''};$('f-addr').oninput=dup;dup()}
+  onSave=()=>{const v={address:$('f-addr').value.trim(),name:$('f-name').value.trim(),city:$('f-city').value.trim(),phone:$('f-phone').value.trim(),notes:$('f-notes').value.trim(),rating:pressed(),updated:Date.now()};
+    if(!v.address&&!v.name)return fail('Enter an address or a name.','f-addr');
+    if(n){const o=readOrder();if(!o)return;const k={id:uid(),created:Date.now(),orders:[],...v};if(o.last4||o.tip!=null||o.problems)k.orders.push({id:uid(),...o,waiting:o.tip==null&&!!o.last4});S.customers.push(k);save();$('q').value='';close('form');openCard(k.id);toast('Saved')}
+    else{Object.assign(c,v);save();close('form');openCard(c.id);toast('Saved')}};
+}
+function openOrder(cid,oid){
+  const c=get(cid),o=oid?c.orders.find(x=>x.id===oid):{last4:'',date:today(),tip:null,problems:''};if(!o)return;const back=!$('card').hidden;
+  sheet(oid?'Order and tip':'Add an order',`<p><b>${esc(c.address||c.name)}</b><br><span class="mute">${esc(place(c))}</span></p>${orderFields(o)}${oid?'<button type="button" id="notip">They left no tip</button>':''}<h2>Rate this customer</h2>${rateBtns(c.rating)}${oid?`<button type="button" class="text" data-delo="${esc(cid)}|${esc(oid)}">Delete this order</button>`:''}`);
+  if(oid){$('f-tip').focus();$('notip').onclick=()=>{$('f-tip').value='0'}}
+  onSave=()=>{const v=readOrder();if(!v)return;if(!oid&&!v.last4&&v.tip==null&&!v.problems)return fail('Enter an order number, tip or problem.','f-l4');
+    const wait=v.tip==null&&(oid?(o.waiting||(!o.last4&&!!v.last4)||o.tip!=null):!!v.last4);
+    if(v.date!==o.date)o.week=false;Object.assign(o,v,{waiting:wait});if(!oid){o.id=uid();(c.orders=c.orders||[]).push(o)}
+    c.rating=pressed();c.updated=Date.now();save();close('form');if(back)openCard(cid);toast('Saved')};
+}
+let tt;function toast(m,undo){clearTimeout(tt);$('toast').innerHTML=`<span>${esc(m)}</span>${undo?'<button id="undo">Undo</button>':''}`;$('toast').hidden=false;if(undo)$('undo').onclick=()=>{undo();save();$('toast').hidden=true;draw()};tt=setTimeout(()=>$('toast').hidden=true,undo?8000:2200)}
+
+/* backup */
+async function backup(){
+  const name='Doorstep-backup-'+today()+'.json',f=new File([JSON.stringify({app:'doorstep',version:1,exported:today(),customers:S.customers},null,1)],name,{type:'application/json'});
+  try{ if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Doorstep backup'});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
+    S.lastBackup=Date.now();S.changed=0;save(false);dBack();toast('Backup created');
+  }catch(e){toast(e.name==='AbortError'?'Backup canceled':'Backup did not work. Try again.')}
+}
+function clean(d){
+  if(!d||d.app!=='doorstep'||!Array.isArray(d.customers))throw 0;const s=(v,n=300)=>typeof v==='string'?v.slice(0,n):'';
+  return d.customers.filter(c=>c&&(c.address||c.name)).map(c=>({id:s(c.id,40)||uid(),name:s(c.name),address:s(c.address),city:s(c.city),phone:s(c.phone,40),rating:['red','green','none'].includes(c.rating)?c.rating:'none',notes:s(c.notes,4000),created:+c.created||0,updated:+c.updated||0,orders:(Array.isArray(c.orders)?c.orders:[]).map(o=>({id:s(o.id,40)||uid(),last4:s(o.last4,4),date:/^\d{4}-\d\d-\d\d$/.test(o.date)?o.date:'',week:!!o.week,tip:typeof o.tip==='number'&&isFinite(o.tip)?o.tip:null,waiting:!!o.waiting,problems:s(o.problems,1000)}))}));
+}
+$('ld').onclick=()=>$('fi').click();$('bk').onclick=backup;
+$('fi').onchange=async()=>{const f=$('fi').files[0];$('fi').value='';if(!f)return;let l;
+  try{l=clean(JSON.parse(await f.text()))}catch(e){$('lmsg').innerHTML='<p class="err">That is not a Doorstep file. Choose the file ending in .json.</p>';return}
+  const put=(m)=>{const old=S.customers;if(m){const by=new Map(old.map(c=>[c.id,c]));l.forEach(c=>{const h=by.get(c.id);if(!h||c.updated>h.updated)by.set(c.id,c)});S.customers=[...by.values()]}else S.customers=l;save();$('lmsg').innerHTML='';dBack();toast(`${l.length} customers loaded`,()=>{S.customers=old})};
+  if(!S.customers.length)return put(false);
+  $('lmsg').innerHTML=`<div class="note"><b>This file has ${l.length} customers. You already have ${S.customers.length}.</b><button id="mg">Combine them</button><button id="rp">Replace my list with the file</button></div>`;$('mg').onclick=()=>put(true);$('rp').onclick=()=>put(false)};
+
+/* events */
+$('q').oninput=dFind;$('tq').oninput=dTips;$('lq').oninput=dList;
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.v){view=d.v;draw()}else if(d.go){view=d.go;draw()}
+  else if('open'in d){if(!$('form').hidden)close('form');document.activeElement?.blur();openCard(d.open)}
+  else if('add'in d)openForm(null,d.add);
+  else if('close'in d){close('card');if(view==='find'){$('q').value='';dFind();$('q').focus()}}
+  else if('cancel'in d)close('form');
+  else if(d.edit)openForm(get(d.edit));
+  else if(d.order)openOrder(d.order);
+  else if(d.tip){const[a,o]=d.tip.split('|');openOrder(a,o)}
+  else if(d.rate){const[i,k]=d.rate.split('|'),c=get(i),old=c.rating;if(old===k)return;c.rating=k;c.updated=Date.now();save();openCard(i);toast('Changed to '+WORD[k].toLowerCase(),()=>{c.rating=old;if(!$('card').hidden)openCard(i)})}
+  else if(d.set)document.querySelectorAll('#rate button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  else if(d.f){filt=filt===d.f?'':d.f;dList()}
+  else if(d.del){const c=get(d.del),i=S.customers.indexOf(c);S.customers.splice(i,1);save();close('form');close('card');toast('Customer deleted',()=>S.customers.splice(i,0,c))}
+  else if(d.delo){const[a,o]=d.delo.split('|'),c=get(a),i=c.orders.findIndex(x=>x.id===o),[x]=c.orders.splice(i,1);save();close('form');if(!$('card').hidden)openCard(a);toast('Order deleted',()=>{c.orders.splice(i,0,x);if(!$('card').hidden)openCard(a)})}
+  else if(b.id==='fsave')onSave?.();
+});
+addEventListener('claude:export',e=>e.detail.setRows('#hits',S.customers.map(c=>({Address:c.address,Name:c.name,City:c.city,Rating:WORD[c.rating],Notes:c.notes}))));
+draw();
+if(!DEMO){navigator.storage?.persist?.().catch(()=>{});if('serviceWorker'in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script></body></html>
